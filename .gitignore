@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+scripts/node_modules/
+
+# Build outputs
+frontend/.next/
+frontend/out/
+contracts/out/
+contracts/cache/
+relayer/relayer
+
+# Foundry
+contracts/lib/
+contracts/broadcast/
+contracts/addresses.json
+
+# Environment files
+.env
+.env.local
+frontend/.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Go
+relayer/go.sum
+
+# Temporary files
+*.tmp
+relayer/zkbvs-relayer

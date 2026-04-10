@@ -1,0 +1,128 @@
+version: '3.8'
+
+# ============================================================
+#  Zero-Knowledge Blockchain Voting System — Docker Compose
+# ============================================================
+#
+# Start order:
+#   anvil → deployer → relayer + admin-setup → frontend
+#
+# Usage:
+#   docker compose up --build
+#
+# After all services start, open http://localhost:3000
+# Demo voter IDs: student_001 … student_005
+# ============================================================
+
+services:
+
+  # ── 1. Local Ethereum node ────────────────────────────────
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: ["anvil"]
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--chain-id"
+      - "31337"
+      - "--block-time"
+      - "1"
+    ports:
+      - "8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://localhost:8545"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    networks:
+      - zkbvs
+
+  # ── 2. Contract deployer (runs once then exits) ───────────
+  deployer:
+    build:
+      context: ./contracts
+      dockerfile: Dockerfile
+    depends_on:
+      anvil:
+        condition: service_healthy
+    volumes:
+      - deployment-data:/deployment
+    environment:
+      - PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+      # ⚠️  This is Anvil's well-known test account #0. NEVER use in production.
+      - RPC_URL=http://anvil:8545
+    networks:
+      - zkbvs
+
+  # ── 3. Go relayer (gas sponsor + REST API) ────────────────
+  relayer:
+    build:
+      context: ./relayer
+      dockerfile: Dockerfile
+    depends_on:
+      deployer:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    volumes:
+      - deployment-data:/deployment
+    environment:
+      - RPC_URL=http://anvil:8545
+      - RELAYER_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+      # ⚠️  This is Anvil's well-known test account #0. NEVER use in production.
+      - ADMIN_SECRET=change-me-in-production
+      - PORT=8080
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    networks:
+      - zkbvs
+
+  # ── 4. Election bootstrapper (runs once then exits) ───────
+  #
+  # Computes Semaphore identity commitments from the demo voter IDs,
+  # builds a Merkle tree, and writes the root to the smart contract.
+  admin-setup:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    depends_on:
+      relayer:
+        condition: service_healthy
+    environment:
+      - RELAYER_URL=http://relayer:8080
+      - ADMIN_SECRET=change-me-in-production
+    networks:
+      - zkbvs
+
+  # ── 5. Next.js frontend ───────────────────────────────────
+  #
+  # NEXT_PUBLIC_RELAYER_URL must be the address the *browser* can reach.
+  # If running locally, localhost:8080 works because the relayer port is
+  # exposed to the host. Change this if deploying to a remote server.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_RELAYER_URL=http://localhost:8080
+        - NEXT_PUBLIC_RPC_URL=http://localhost:8545
+    depends_on:
+      relayer:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    networks:
+      - zkbvs
+
+networks:
+  zkbvs:
+    driver: bridge
+
+volumes:
+  # Shared volume: deployer writes addresses.json, relayer reads it on boot
+  deployment-data:

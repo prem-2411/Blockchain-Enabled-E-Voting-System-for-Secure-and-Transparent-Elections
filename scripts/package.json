@@ -1,0 +1,9 @@
+{
+  "name": "zkbvs-admin-setup",
+  "version": "1.0.0",
+  "description": "Computes Semaphore identity commitments and bootstraps the election",
+  "type": "module",
+  "dependencies": {
+    "@semaphore-protocol/identity": "^4.0.3"
+  }
+}
